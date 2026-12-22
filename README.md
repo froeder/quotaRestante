@@ -47,7 +47,7 @@ Copie `.env.example` para `.env` ou configure no painel do Coolify:
 | `APP_NAME` | Nome da aplicação | `OmniRoute Quota Predictor` |
 | `APP_ENV` | Ambiente (`production` ou `development`) | `production` |
 | `APP_PORT` | Porta HTTP do container | `8128` |
-| `OMNIROUTE_BASE_URL` | URL interna/rede do OmniRoute (**não usar `localhost` dentro de container**) | `http://192.168.1.26:20128` ou nome do serviço Coolify |
+| `OMNIROUTE_BASE_URL` | URL do OmniRoute acessível pelo container (**não usar `localhost`**) | `http://host.docker.internal:20128` |
 | `OMNIROUTE_API_TOKEN` | Token de gerenciamento do OmniRoute (Bearer) | *(secreto)* |
 | `OMNIROUTE_DASHBOARD_PASSWORD` | Opcional: senha do dashboard OmniRoute caso use login de sessão | *(secreto)* |
 | `DATABASE_URL` | String de conexão SQLAlchemy | `sqlite:///./data/predictor.db` |
@@ -58,7 +58,14 @@ Copie `.env.example` para `.env` ou configure no painel do Coolify:
 | `DASHBOARD_PASSWORD` | Senha forte para acesso ao dashboard | *(secreto)* |
 | `CORS_ORIGINS` | Origens permitidas separadas por vírgula | `https://quota.seudominio.com` |
 
-> **Atenção ao Coolify:** Dentro do container do Predictor, `localhost` aponta para o próprio container. Configure `OMNIROUTE_BASE_URL` com o hostname do serviço OmniRoute na rede Docker compartilhada do Coolify (ou o IP do host Linux, ex. `http://192.168.1.26:20128`, se estiver exposto na rede local).
+> **Atenção ao Coolify (OmniRoute no Host Linux):**
+> 1. Dentro do container do Predictor, `localhost` aponta para o próprio container. Use `OMNIROUTE_BASE_URL=http://host.docker.internal:20128`.
+> 2. Se usar **Docker Compose** no Coolify, o `docker-compose.yml` já inclui `extra_hosts: ["host.docker.internal:host-gateway"]`. Se usar buildpack **Dockerfile**, adicione `--add-host=host.docker.internal:host-gateway` em **Custom Docker Options** no Coolify.
+> 3. Se o firewall **UFW** estiver ativo no Linux, libere a porta `20128` **apenas** para as redes internas Docker (sem expor à internet):
+>    ```bash
+>    sudo ufw allow from 10.0.0.0/8 to any port 20128 proto tcp comment 'Coolify/Docker -> OmniRoute'
+>    sudo ufw allow from 172.16.0.0/12 to any port 20128 proto tcp comment 'Docker bridge -> OmniRoute'
+>    ```
 
 ## Deploy no Coolify
 

@@ -92,6 +92,7 @@ def get_overview(
             last_update = _iso(logs[0].created_at)
 
         return {
+            "omniroute_base_url": request.app.state.settings.omniroute_base_url,
             "providers_count": len(providers),
             "accounts_count": len(accounts),
             "windows_count": len(snapshots),
