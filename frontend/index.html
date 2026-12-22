@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniRoute Quota Predictor</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>OmniRoute Quota Predictor</h1>
+        <p class="subtitle">Monitoramento &amp; Previsão Somente Leitura</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="last-updated" class="badge badge-neutral">Atualizado: --</span>
+      <button id="btn-refresh" class="btn btn-primary" type="button">Atualizar Agora</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="auth-banner" class="banner hidden">
+      <span>Autenticação necessária para carregar os dados do painel.</span>
+      <button id="btn-login" class="btn btn-secondary" type="button">Entrar</button>
+    </section>
+
+    <section class="overview-grid" aria-label="Visão Geral">
+      <article class="kpi-card">
+        <span class="kpi-label">Provedores Monitorados</span>
+        <strong id="kpi-providers" class="kpi-value">--</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Contas Monitoradas</span>
+        <strong id="kpi-accounts" class="kpi-value">--</strong>
+      </article>
+      <article class="kpi-card kpi-critical">
+        <span class="kpi-label">Cotas Críticas</span>
+        <strong id="kpi-critical" class="kpi-value">--</strong>
+      </article>
+      <article class="kpi-card kpi-warning">
+        <span class="kpi-label">Cotas em Risco</span>
+        <strong id="kpi-risk" class="kpi-value">--</strong>
+      </article>
+      <article class="kpi-card kpi-wide">
+        <span class="kpi-label">Próximas Renovações</span>
+        <ul id="upcoming-resets" class="reset-list">
+          <li class="muted">Sem dados de renovação disponíveis</li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="section">
+      <div class="section-header">
+        <h2>Cotas por Provedor e Conta</h2>
+        <span class="muted">Janelas e contas separadas individualmente</span>
+      </div>
+      <div id="cards-grid" class="cards-grid"></div>
+    </section>
+
+    <section class="section two-col">
+      <div class="panel">
+        <h2>Ranking de Risco</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Conta</th>
+                <th>Janela</th>
+                <th>Risco</th>
+                <th>Esgotamento Est.</th>
+                <th>Prob. antes Reset</th>
+              </tr>
+            </thead>
+            <tbody id="risk-ranking-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Recomendações Informativas</h2>
+        <ul id="recommendations-list" class="rec-list"></ul>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Análise Gráfica &amp; Previsões</h2>
+      <div class="charts-grid">
+        <div class="chart-card">
+          <h3>1. Evolução do Consumo (%)</h3>
+          <canvas id="chart-evolution"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>2. Comparação entre Contas (%)</h3>
+          <canvas id="chart-comparison"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>3. Consumo por Horário (%/h)</h3>
+          <canvas id="chart-hourly"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>4. Consumo por Dia da Semana (%/h)</h3>
+          <canvas id="chart-weekday"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>5. Previsão de Esgotamento (Horas Restantes)</h3>
+          <canvas id="chart-exhaustion"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>6. Previsão vs Consumo Real (%)</h3>
+          <canvas id="chart-accuracy"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="section panel">
+      <h2>Logs Recentes de Coleta (OmniRoute API)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Endpoint</th>
+              <th>Status</th>
+              <th>Tempo (s)</th>
+              <th>Detalhe</th>
+              <th>Data/Hora</th>
+            </tr>
+          </thead>
+          <tbody id="collection-logs-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+services:
+  omniroute-quota-predictor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: omniroute-quota-predictor
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8128}:8128"
+    env_file:
+      - .env
+    volumes:
+      - predictor_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8128/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  predictor_data:
