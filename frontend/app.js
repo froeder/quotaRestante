@@ -208,25 +208,39 @@ function upsertChart(id, config) {
 function renderCharts(evolution, comparison, temporal, accuracy) {
   const palette = ["#4f8cff", "#22c55e", "#f97316", "#eab308", "#a855f7", "#ec4899"];
 
-  const hasPercent = comparison.items.some((i) => i.used_percent !== null && i.used_percent !== undefined);
-  const evoHasPercent = evolution.series.some((s) => s.points.some((p) => p.used_percent !== null && p.used_percent !== undefined));
+  const hasPercent = comparison.items.some(
+    (i) => i.used_percent !== null && i.used_percent !== undefined && i.used_percent > 0
+  );
+  const evoHasPercent = evolution.series.some((s) =>
+    s.points.some((p) => p.used_percent !== null && p.used_percent !== undefined && p.used_percent > 0)
+  );
+
+  // Build unified category labels for Chart.js line chart (avoids {x: string} parsing issues in Chart.js 4)
+  const allTimestamps = Array.from(
+    new Set(evolution.series.flatMap((s) => s.points.map((p) => p.t)))
+  ).sort();
+  const evoLabels = allTimestamps.map((t) => new Date(t).toLocaleTimeString("pt-BR"));
 
   upsertChart("chart-evolution", {
     type: "line",
     data: {
-      datasets: evolution.series.map((s, idx) => ({
-        label: s.label.length > 28 ? `${s.label.slice(0, 26)}…` : s.label,
-        data: s.points.map((p) => ({
-          x: new Date(p.t).toLocaleTimeString("pt-BR"),
-          y: evoHasPercent ? (p.used_percent ?? 0) : (p.used_amount ?? 0),
-        })),
-        borderColor: palette[idx % palette.length],
-        tension: 0.25,
-      })),
+      labels: evoLabels,
+      datasets: evolution.series.map((s, idx) => {
+        const byTs = new Map(
+          s.points.map((p) => [p.t, evoHasPercent ? (p.used_percent ?? 0) : (p.used_amount ?? 0)])
+        );
+        return {
+          label: s.label.length > 28 ? `${s.label.slice(0, 26)}…` : s.label,
+          data: allTimestamps.map((t) => (byTs.has(t) ? byTs.get(t) : null)),
+          borderColor: palette[idx % palette.length],
+          spanGaps: true,
+          tension: 0.25,
+        };
+      }),
     },
     options: {
       responsive: true,
-      scales: evoHasPercent ? { y: { min: 0, max: 100 } } : {},
+      scales: evoHasPercent ? { y: { min: 0, max: 100 } } : { y: { beginAtZero: true } },
     },
   });
 
