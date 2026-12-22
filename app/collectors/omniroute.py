@@ -21,7 +21,6 @@ class OmniRouteCollector:
     QUOTA_ENDPOINTS = (
         "/api/usage/quota",
         "/api/providers",
-        "/api/usage/utilization",
     )
 
     HISTORY_ENDPOINTS = (
