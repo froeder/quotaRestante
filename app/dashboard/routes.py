@@ -87,9 +87,10 @@ def get_overview(
             key=lambda x: x["reset_at"] or "",
         )[:5]
 
-        last_update = max((_iso(s.captured_at) for s in snapshots), default=None)
-        if not last_update and logs:
-            last_update = _iso(logs[0].created_at)
+        last_snap_ts = max((_iso(s.captured_at) for s in snapshots), default=None)
+        last_log_ts = _iso(logs[0].created_at) if logs else None
+        candidates = [ts for ts in (last_snap_ts, last_log_ts) if ts is not None]
+        last_update = max(candidates) if candidates else None
 
         return {
             "omniroute_base_url": request.app.state.settings.omniroute_base_url,
@@ -172,9 +173,13 @@ def get_evolution_chart(
                     "label": label,
                     "data_quality": snap.data_quality,
                     "points": [
-                        {"t": _iso(s.captured_at), "used_percent": s.used_percent}
+                        {
+                            "t": _iso(s.captured_at),
+                            "used_percent": s.used_percent,
+                            "used_amount": s.used_amount,
+                        }
                         for s in window_snaps
-                        if s.used_percent is not None
+                        if s.used_percent is not None or s.used_amount is not None
                     ],
                 }
             )
@@ -191,9 +196,13 @@ def get_comparison_chart(
         "items": [
             {
                 "label": f"{c['account_name']} ({c['quota_type']})",
+                "account_name": c["account_name"],
+                "account_identifier": c["account_identifier"],
+                "quota_type": c["quota_type"],
                 "provider": c["provider"],
-                "used_percent": c["used_percent"] or 0.0,
-                "remaining_percent": c["remaining_percent"] or 0.0,
+                "used_percent": c["used_percent"],
+                "remaining_percent": c["remaining_percent"],
+                "used_amount": c["used_amount"],
                 "estimated_hours_remaining": c["estimated_hours_remaining"],
                 "data_quality": c["data_quality"],
             }

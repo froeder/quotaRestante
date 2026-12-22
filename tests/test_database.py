@@ -64,3 +64,24 @@ def test_snapshot_persistence_dedup_and_restart_survival(tmp_path):
         assert latest[0].used_percent == 20.0
         assert latest[0].account.account_name == "Claude Main"
     engine2.dispose()
+
+
+def test_generic_account_deduplication(tmp_path):
+    db_path = tmp_path / "dedup_test.db"
+    settings = Settings(app_env="testing", database_url=f"sqlite:///{db_path}")
+    engine = create_db_engine(settings.database_url)
+    init_db(engine)
+    factory = create_session_factory(engine)
+
+    with factory() as session:
+        repo = PredictorRepository(session)
+        google = repo.get_or_create_provider("google")
+        generic = repo.get_or_create_provider("generic")
+
+        # First create under google, then try to create same identifier under generic
+        acc_real = repo.get_or_create_account(google, "03fb1634-8b53-4fe7-8ef3-a6a5a65ef554", "Gemini Conta 1")
+        acc_dup = repo.get_or_create_account(generic, "03fb1634-8b53-4fe7-8ef3-a6a5a65ef554", "03fb1634-8b53-4fe7-8ef3-a6a5a65ef554")
+        assert acc_dup.id == acc_real.id
+        assert acc_dup.account_name == "Gemini Conta 1"
+        session.commit()
+    engine.dispose()

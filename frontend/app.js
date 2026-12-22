@@ -46,8 +46,15 @@ function riskColor(risk) {
   }[risk] || "#64748b";
 }
 
+function shortLabel(item) {
+  const rawName = item.account_name || item.account_identifier || "";
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawName);
+  const name = isUuid ? `...${rawName.slice(-6)}` : rawName.length > 18 ? `${rawName.slice(0, 16)}…` : rawName;
+  return `${item.provider}:${name}`;
+}
+
 async function apiFetch(url, options = {}) {
-  const resp = await fetch(url, { credentials: "same-origin", ...options });
+  const resp = await fetch(url, { credentials: "same-origin", cache: "no-store", ...options });
   if (resp.status === 401) {
     document.getElementById("auth-banner").classList.remove("hidden");
     throw new Error("Unauthorized");
@@ -201,37 +208,57 @@ function upsertChart(id, config) {
 function renderCharts(evolution, comparison, temporal, accuracy) {
   const palette = ["#4f8cff", "#22c55e", "#f97316", "#eab308", "#a855f7", "#ec4899"];
 
+  const hasPercent = comparison.items.some((i) => i.used_percent !== null && i.used_percent !== undefined);
+  const evoHasPercent = evolution.series.some((s) => s.points.some((p) => p.used_percent !== null && p.used_percent !== undefined));
+
   upsertChart("chart-evolution", {
     type: "line",
     data: {
       datasets: evolution.series.map((s, idx) => ({
-        label: s.label,
-        data: s.points.map((p) => ({ x: new Date(p.t).toLocaleTimeString("pt-BR"), y: p.used_percent })),
+        label: s.label.length > 28 ? `${s.label.slice(0, 26)}…` : s.label,
+        data: s.points.map((p) => ({
+          x: new Date(p.t).toLocaleTimeString("pt-BR"),
+          y: evoHasPercent ? (p.used_percent ?? 0) : (p.used_amount ?? 0),
+        })),
         borderColor: palette[idx % palette.length],
         tension: 0.25,
       })),
     },
-    options: { responsive: true, scales: { y: { min: 0, max: 100 } } },
+    options: {
+      responsive: true,
+      scales: evoHasPercent ? { y: { min: 0, max: 100 } } : {},
+    },
   });
 
   upsertChart("chart-comparison", {
     type: "bar",
     data: {
-      labels: comparison.items.map((i) => i.label),
-      datasets: [
-        {
-          label: "Utilizado (%)",
-          data: comparison.items.map((i) => i.used_percent),
-          backgroundColor: "#4f8cff",
-        },
-        {
-          label: "Restante (%)",
-          data: comparison.items.map((i) => i.remaining_percent),
-          backgroundColor: "#22c55e",
-        },
-      ],
+      labels: comparison.items.map((i) => shortLabel(i)),
+      datasets: hasPercent
+        ? [
+            {
+              label: "Utilizado (%)",
+              data: comparison.items.map((i) => i.used_percent ?? 0),
+              backgroundColor: "#4f8cff",
+            },
+            {
+              label: "Restante (%)",
+              data: comparison.items.map((i) => i.remaining_percent ?? 0),
+              backgroundColor: "#22c55e",
+            },
+          ]
+        : [
+            {
+              label: "Consumo Acumulado (unid./tokens)",
+              data: comparison.items.map((i) => i.used_amount ?? 0),
+              backgroundColor: "#4f8cff",
+            },
+          ],
     },
-    options: { responsive: true, scales: { y: { min: 0, max: 100 } } },
+    options: {
+      responsive: true,
+      scales: hasPercent ? { y: { min: 0, max: 100 } } : {},
+    },
   });
 
   upsertChart("chart-hourly", {
@@ -267,7 +294,7 @@ function renderCharts(evolution, comparison, temporal, accuracy) {
   upsertChart("chart-exhaustion", {
     type: "bar",
     data: {
-      labels: comparison.items.map((i) => i.label),
+      labels: comparison.items.map((i) => shortLabel(i)),
       datasets: [
         {
           label: "Horas estimadas até esgotamento",
@@ -333,9 +360,18 @@ document.getElementById("btn-refresh").addEventListener("click", async () => {
   try {
     await apiFetch("/api/admin/collect", { method: "POST" });
     await loadAll();
+    btn.textContent = "Atualizado!";
+    setTimeout(() => {
+      btn.textContent = "Atualizar Agora";
+    }, 1500);
+  } catch (err) {
+    console.error("Erro ao coletar:", err);
+    btn.textContent = "Erro na coleta";
+    setTimeout(() => {
+      btn.textContent = "Atualizar Agora";
+    }, 2500);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Atualizar Agora";
   }
 });
 

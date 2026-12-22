@@ -9,7 +9,11 @@ from datetime import datetime, timezone
 import httpx
 
 from app.collectors.base import CollectionBatchResult, EndpointFetchResult
-from app.collectors.normalizer import normalize_quota_payload, normalize_usage_history_payload
+from app.collectors.normalizer import (
+    normalize_analytics_payload,
+    normalize_quota_payload,
+    normalize_usage_history_payload,
+)
 from app.config import Settings, redact_secrets
 
 logger = logging.getLogger(__name__)
@@ -20,6 +24,7 @@ class OmniRouteCollector:
 
     QUOTA_ENDPOINTS = (
         "/api/usage/quota",
+        "/api/usage/provider-limits",
         "/api/providers",
     )
 
@@ -164,6 +169,10 @@ class OmniRouteCollector:
                 parsed_q = normalize_quota_payload(res.payload, data_source=res.endpoint, captured_at=now)
                 batch.quotas.extend(parsed_q)
                 res.error_message = f"OK (quotas={len(parsed_q)}, {keys_info})"
+            elif res.endpoint == "/api/usage/analytics":
+                parsed_q = normalize_analytics_payload(res.payload, data_source=res.endpoint, captured_at=now)
+                batch.quotas.extend(parsed_q)
+                res.error_message = f"OK (analytics_accounts={len(parsed_q)}, {keys_info})"
             elif res.endpoint in self.HISTORY_ENDPOINTS:
                 parsed_ev = normalize_usage_history_payload(res.payload)
                 batch.usage_events.extend(parsed_ev)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.collectors.normalizer import normalize_quota_payload
+from app.collectors.normalizer import normalize_analytics_payload, normalize_quota_payload
 
 
 def test_provider_account_and_window_separation():
@@ -72,3 +72,24 @@ def test_provider_account_and_window_separation():
     assert by_key[("google", "acc-gem-1", "daily_window")].used_percent == 20.0
     assert by_key[("google", "acc-gem-1", "daily_window")].data_quality == "real_quota"
     assert by_key[("copilot", "acc-gh-1", "monthly_premium_requests")].used_percent == 50.0
+
+
+def test_normalize_analytics_by_account():
+    payload = {
+        "dailyTrend": [],
+        "byProvider": {},
+        "byAccount": [
+            {
+                "provider": "google",
+                "accountId": "03fb1634-8b53-4fe7-8ef3-a6a5a65ef554",
+                "accountName": "Gemini Pessoal",
+                "totalTokens": 125000,
+            }
+        ],
+    }
+    res = normalize_analytics_payload(payload)
+    assert len(res) == 1
+    assert res[0].provider_name == "google"
+    assert res[0].account_name == "Gemini Pessoal"
+    assert res[0].used_amount == 125000.0
+    assert res[0].data_quality == "token_estimate"

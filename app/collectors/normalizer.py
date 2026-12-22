@@ -69,7 +69,18 @@ def _extract_account(item: dict[str, Any], provider_name: str) -> tuple[str, str
         ident = f"{provider_name}-default"
 
     name = None
-    for key in ("accountName", "account_name", "connectionName", "name", "label", "email"):
+    for key in (
+        "accountName",
+        "account_name",
+        "connectionName",
+        "displayName",
+        "display_name",
+        "alias",
+        "name",
+        "label",
+        "email",
+        "username",
+    ):
         val = item.get(key)
         if isinstance(val, str) and val.strip():
             name = val.strip()
@@ -91,22 +102,82 @@ def _build_quota_item(
     quota_type = adapter.normalize_quota_type(raw_quota_type)
 
     used_amount = _to_float(
-        item.get("used")
-        if item.get("used") is not None
-        else item.get("used_amount", item.get("consumed", item.get("currentUsage")))
+        next(
+            (
+                item.get(k)
+                for k in (
+                    "used",
+                    "used_amount",
+                    "usedAmount",
+                    "consumed",
+                    "currentUsage",
+                    "usedTokens",
+                    "tokensUsed",
+                    "totalTokens",
+                    "requestsUsed",
+                    "spent",
+                )
+                if item.get(k) is not None
+            ),
+            None,
+        )
     )
     limit_amount = _to_float(
-        item.get("limit")
-        if item.get("limit") is not None
-        else item.get("limit_amount", item.get("max", item.get("quotaLimit")))
+        next(
+            (
+                item.get(k)
+                for k in (
+                    "limit",
+                    "limit_amount",
+                    "limitAmount",
+                    "max",
+                    "quotaLimit",
+                    "tokenLimit",
+                    "maxTokens",
+                    "requestsLimit",
+                    "budget",
+                    "monthlyLimit",
+                    "dailyLimit",
+                )
+                if item.get(k) is not None
+            ),
+            None,
+        )
     )
-    remaining_amount = _to_float(item.get("remaining", item.get("remainingAmount")))
+    remaining_amount = _to_float(
+        next(
+            (
+                item.get(k)
+                for k in ("remaining", "remainingAmount", "remaining_amount", "remainingTokens", "tokensRemaining")
+                if item.get(k) is not None
+            ),
+            None,
+        )
+    )
 
     if used_amount is None and limit_amount is not None and remaining_amount is not None:
         used_amount = max(0.0, limit_amount - remaining_amount)
 
-    used_pct = _to_float(item.get("usedPercent", item.get("used_percent", item.get("utilization"))))
-    rem_pct = _to_float(item.get("remainingPercent", item.get("remaining_percent")))
+    used_pct = _to_float(
+        next(
+            (
+                item.get(k)
+                for k in ("usedPercent", "used_percent", "percentUsed", "usedPercentage", "percentage", "utilization")
+                if item.get(k) is not None
+            ),
+            None,
+        )
+    )
+    rem_pct = _to_float(
+        next(
+            (
+                item.get(k)
+                for k in ("remainingPercent", "remaining_percent", "percentRemaining", "remainingPercentage")
+                if item.get(k) is not None
+            ),
+            None,
+        )
+    )
 
     # Handle utilization expressed as 0..1 ratio when <= 1.0 and no percent symbol
     if used_pct is not None and 0.0 < used_pct <= 1.0 and "utilization" in item and used_pct == item.get("utilization"):
@@ -123,7 +194,7 @@ def _build_quota_item(
         rem_pct = 100.0 - used_pct
 
     reset_at = None
-    for key in ("resetAt", "reset_at", "resetsAt", "resets_at", "nextResetAt", "windowEnd"):
+    for key in ("resetAt", "reset_at", "resetsAt", "resets_at", "nextResetAt", "resetTime", "windowEnd", "expiresAt"):
         reset_at = _parse_datetime(item.get(key))
         if reset_at is not None:
             break
@@ -240,7 +311,7 @@ def normalize_usage_history_payload(payload: Any) -> list[NormalizedUsageEvent]:
     if isinstance(payload, list):
         items = [x for x in payload if isinstance(x, dict)]
     elif isinstance(payload, dict):
-        for list_key in ("history", "logs", "items", "data", "requests", "events"):
+        for list_key in ("history", "logs", "items", "data", "requests", "events", "records", "entries", "callLogs"):
             candidate = payload.get(list_key)
             if isinstance(candidate, list):
                 items.extend(x for x in candidate if isinstance(x, dict))
@@ -251,20 +322,39 @@ def normalize_usage_history_payload(payload: Any) -> list[NormalizedUsageEvent]:
         account_id, account_name = _extract_account(item, provider_name)
 
         ts = None
-        for key in ("timestamp", "createdAt", "created_at", "time", "date"):
+        for key in ("timestamp", "createdAt", "created_at", "time", "date", "startedAt"):
             ts = _parse_datetime(item.get(key))
             if ts is not None:
                 break
         if ts is None:
             continue
 
-        total_tokens = item.get("totalTokens", item.get("total_tokens", item.get("tokens")))
-        if total_tokens is None:
-            prompt_t = _to_float(item.get("promptTokens", item.get("prompt_tokens", item.get("inputTokens", 0)))) or 0.0
-            comp_t = _to_float(item.get("completionTokens", item.get("completion_tokens", item.get("outputTokens", 0)))) or 0.0
-            tokens = int(prompt_t + comp_t)
+        raw_tokens = item.get("totalTokens", item.get("total_tokens", item.get("tokens")))
+        if isinstance(raw_tokens, dict):
+            tokens = int(
+                (_to_float(raw_tokens.get("total", 0)) or 0.0)
+                or (
+                    (_to_float(raw_tokens.get("input", raw_tokens.get("prompt", 0))) or 0.0)
+                    + (_to_float(raw_tokens.get("output", raw_tokens.get("completion", 0))) or 0.0)
+                )
+            )
+        elif raw_tokens is None:
+            usage_obj = item.get("usage") if isinstance(item.get("usage"), dict) else {}
+            prompt_t = _to_float(
+                item.get(
+                    "promptTokens",
+                    item.get("prompt_tokens", item.get("inputTokens", usage_obj.get("prompt_tokens", usage_obj.get("input_tokens", 0)))),
+                )
+            ) or 0.0
+            comp_t = _to_float(
+                item.get(
+                    "completionTokens",
+                    item.get("completion_tokens", item.get("outputTokens", usage_obj.get("completion_tokens", usage_obj.get("output_tokens", 0)))),
+                )
+            ) or 0.0
+            tokens = int(_to_float(usage_obj.get("total_tokens")) or (prompt_t + comp_t))
         else:
-            tokens = int(_to_float(total_tokens) or 0)
+            tokens = int(_to_float(raw_tokens) or 0)
 
         cost = _to_float(item.get("costUsd", item.get("cost_usd", item.get("cost"))))
         model = item.get("model")
@@ -286,3 +376,57 @@ def normalize_usage_history_payload(payload: Any) -> list[NormalizedUsageEvent]:
         )
 
     return events
+
+
+def normalize_analytics_payload(
+    payload: Any,
+    data_source: str = "/api/usage/analytics",
+    captured_at: datetime | None = None,
+) -> list[NormalizedQuota]:
+    """Extract indirect token_estimate snapshots from /api/usage/analytics (byAccount / byProvider)."""
+    if not isinstance(payload, dict):
+        return []
+    now = captured_at or datetime.now(timezone.utc)
+    results: list[NormalizedQuota] = []
+
+    by_account = payload.get("byAccount")
+    entries: list[dict[str, Any]] = []
+    if isinstance(by_account, list):
+        entries = [x for x in by_account if isinstance(x, dict)]
+    elif isinstance(by_account, dict):
+        for k, v in by_account.items():
+            if isinstance(v, dict):
+                row = dict(v)
+                row.setdefault("accountId", k)
+                entries.append(row)
+
+    for item in entries:
+        provider_name = _extract_provider_name(item)
+        account_id, account_name = _extract_account(item, provider_name)
+        tokens = _to_float(
+            item.get("totalTokens")
+            if item.get("totalTokens") is not None
+            else item.get("tokens", item.get("usedTokens"))
+        )
+        if tokens is None:
+            p_tok = _to_float(item.get("promptTokens", item.get("inputTokens", 0))) or 0.0
+            c_tok = _to_float(item.get("completionTokens", item.get("outputTokens", 0))) or 0.0
+            tokens = p_tok + c_tok
+        results.append(
+            NormalizedQuota(
+                provider_name=provider_name,
+                account_identifier=account_id,
+                account_name=account_name,
+                quota_type="token_consumption",
+                used_percent=None,
+                remaining_percent=None,
+                used_amount=float(tokens or 0.0),
+                limit_amount=None,
+                reset_at=None,
+                captured_at=now,
+                data_source=data_source,
+                data_quality="token_estimate",
+            )
+        )
+
+    return results

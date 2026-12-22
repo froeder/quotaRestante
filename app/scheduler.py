@@ -31,6 +31,7 @@ async def run_collection_cycle(
 
     with session_factory() as session:
         repo = PredictorRepository(session)
+        repo.deduplicate_generic_accounts()
         for res in batch.endpoint_results:
             repo.add_collection_log(
                 endpoint=res.endpoint,
@@ -122,6 +123,7 @@ def run_forecasting_cycle(
 
     with session_factory() as session:
         repo = PredictorRepository(session)
+        repo.deduplicate_generic_accounts()
         evaluate_past_predictions(repo, min_age_minutes=30, now=now)
         recent_evals = repo.get_recent_evaluations(limit=50)
         calibration = compute_calibration_factor(recent_evals)

@@ -51,24 +51,90 @@ class PredictorRepository:
         account_name: str | None = None,
     ) -> Account:
         ident = account_identifier.strip() or "default"
+        clean_name = account_name.strip() if account_name and account_name.strip() else None
+
         account = self.session.execute(
             select(Account).where(
                 Account.provider_id == provider.id,
                 Account.account_identifier == ident,
             )
         ).scalar_one_or_none()
-        if account is None:
-            account = Account(
-                provider_id=provider.id,
-                account_identifier=ident,
-                account_name=(account_name or ident).strip(),
-                is_active=True,
-            )
-            self.session.add(account)
-            self.session.flush()
-        elif account_name and account.account_name != account_name.strip():
-            account.account_name = account_name.strip()
+        if account is not None:
+            if clean_name and (account.account_name == ident or clean_name != ident):
+                account.account_name = clean_name
+            return account
+
+        # Avoid creating a duplicate under 'generic' if a real provider already owns this account_identifier
+        if provider.provider_name == "generic":
+            existing_real = self.session.execute(
+                select(Account)
+                .join(Provider, Account.provider_id == Provider.id)
+                .where(Account.account_identifier == ident, Provider.provider_name != "generic")
+                .limit(1)
+            ).scalar_one_or_none()
+            if existing_real is not None:
+                if clean_name and existing_real.account_name == ident and clean_name != ident:
+                    existing_real.account_name = clean_name
+                return existing_real
+        else:
+            # If a 'generic' account already exists for this identifier, promote it to the real provider
+            existing_generic = self.session.execute(
+                select(Account)
+                .join(Provider, Account.provider_id == Provider.id)
+                .where(Account.account_identifier == ident, Provider.provider_name == "generic")
+                .limit(1)
+            ).scalar_one_or_none()
+            if existing_generic is not None:
+                existing_generic.provider_id = provider.id
+                if clean_name and clean_name != ident:
+                    existing_generic.account_name = clean_name
+                self.session.flush()
+                return existing_generic
+
+        account = Account(
+            provider_id=provider.id,
+            account_identifier=ident,
+            account_name=clean_name or ident,
+            is_active=True,
+        )
+        self.session.add(account)
+        self.session.flush()
         return account
+
+    def deduplicate_generic_accounts(self) -> int:
+        """Merge any existing duplicate 'generic' accounts into matching real-provider accounts."""
+        generic_accounts = self.session.execute(
+            select(Account)
+            .join(Provider, Account.provider_id == Provider.id)
+            .where(Provider.provider_name == "generic")
+        ).scalars().all()
+        merged = 0
+        for gen_acc in generic_accounts:
+            real_acc = self.session.execute(
+                select(Account)
+                .join(Provider, Account.provider_id == Provider.id)
+                .where(
+                    Account.account_identifier == gen_acc.account_identifier,
+                    Provider.provider_name != "generic",
+                )
+                .limit(1)
+            ).scalar_one_or_none()
+            if real_acc is None:
+                continue
+            for snap in self.session.execute(select(QuotaSnapshot).where(QuotaSnapshot.account_id == gen_acc.id)).scalars().all():
+                snap.account_id = real_acc.id
+            for ev in self.session.execute(select(UsageEvent).where(UsageEvent.account_id == gen_acc.id)).scalars().all():
+                ev.account_id = real_acc.id
+            for pred in self.session.execute(select(Prediction).where(Prediction.account_id == gen_acc.id)).scalars().all():
+                pred.account_id = real_acc.id
+            for pe in self.session.execute(select(PredictionEvaluation).where(PredictionEvaluation.account_id == gen_acc.id)).scalars().all():
+                pe.account_id = real_acc.id
+            self.session.flush()
+            self.session.delete(gen_acc)
+            merged += 1
+        if merged:
+            self.session.flush()
+        return merged
 
     def add_quota_snapshot_if_changed(
         self,
