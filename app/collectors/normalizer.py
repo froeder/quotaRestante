@@ -170,8 +170,21 @@ def normalize_quota_payload(
             candidate = payload.get(list_key)
             if isinstance(candidate, list):
                 items.extend(x for x in candidate if isinstance(x, dict))
+            elif isinstance(candidate, dict):
+                for k, v in candidate.items():
+                    if isinstance(v, dict):
+                        enriched = dict(v)
+                        enriched.setdefault("provider", k)
+                        items.append(enriched)
         if not items and any(k in payload for k in ("usedPercent", "used_percent", "limit", "windows", "provider")):
             items = [payload]
+        elif not items:
+            # Handle top-level dict keyed by provider or connection id
+            for k, v in payload.items():
+                if isinstance(v, dict):
+                    enriched = dict(v)
+                    enriched.setdefault("provider", k)
+                    items.append(enriched)
 
     for item in items:
         provider_name = _extract_provider_name(item)
@@ -196,7 +209,16 @@ def normalize_quota_payload(
                     )
             continue
 
-        # Case 2: flat quota object
+        # Case 2: nested single quota/usage object inside connection/provider
+        nested_quota = item.get("quota") or item.get("rateLimit") or item.get("usage")
+        if isinstance(nested_quota, dict):
+            raw_type = nested_quota.get("quotaType") or nested_quota.get("quota_type") or nested_quota.get("window") or "default_quota"
+            results.append(
+                _build_quota_item(nested_quota, provider_name, account_id, account_name, raw_type, now, data_source)
+            )
+            continue
+
+        # Case 3: flat quota object
         raw_type = item.get("quotaType") or item.get("quota_type") or item.get("window") or item.get("type")
         if any(
             item.get(k) is not None

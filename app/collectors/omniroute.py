@@ -155,9 +155,18 @@ class OmniRouteCollector:
             batch.endpoint_results.append(res)
             if res.status != "success" or res.payload is None:
                 continue
+            keys_info = (
+                f"keys={list(res.payload.keys())[:8]}"
+                if isinstance(res.payload, dict)
+                else f"list_len={len(res.payload)}"
+            )
             if res.endpoint in self.QUOTA_ENDPOINTS:
-                batch.quotas.extend(normalize_quota_payload(res.payload, data_source=res.endpoint, captured_at=now))
+                parsed_q = normalize_quota_payload(res.payload, data_source=res.endpoint, captured_at=now)
+                batch.quotas.extend(parsed_q)
+                res.error_message = f"OK (quotas={len(parsed_q)}, {keys_info})"
             elif res.endpoint in self.HISTORY_ENDPOINTS:
-                batch.usage_events.extend(normalize_usage_history_payload(res.payload))
+                parsed_ev = normalize_usage_history_payload(res.payload)
+                batch.usage_events.extend(parsed_ev)
+                res.error_message = f"OK (events={len(parsed_ev)}, {keys_info})"
 
         return batch

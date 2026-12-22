@@ -87,7 +87,12 @@ function renderCards(cards) {
     .map((c) => {
       const used = c.used_percent !== null ? c.used_percent : 0;
       const rem = c.remaining_percent !== null ? `${c.remaining_percent.toFixed(1)}%` : "--";
-      const usedTxt = c.used_percent !== null ? `${c.used_percent.toFixed(1)}%` : "--";
+      const usedTxt =
+        c.used_percent !== null
+          ? `${c.used_percent.toFixed(1)}%`
+          : c.used_amount !== null
+          ? `${Math.round(c.used_amount).toLocaleString("pt-BR")} unid.`
+          : "--";
       const rateTxt = c.consumption_rate_per_hour !== null ? `${c.consumption_rate_per_hour.toFixed(2)}%/h` : "--";
       const qLabel = QUALITY_LABELS[c.data_quality] || c.data_quality;
       const rLabel = RISK_LABELS[c.risk_level] || c.risk_level;

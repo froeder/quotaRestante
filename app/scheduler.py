@@ -73,6 +73,34 @@ async def run_collection_cycle(
             if inserted is not None:
                 saved_events += 1
 
+        session.flush()
+
+        # If an account has usage events but no real quota snapshots, synthesize an explicit indirect token_estimate snapshot
+        now_utc = datetime.now(timezone.utc)
+        existing_windows = {(s.account_id, s.quota_type) for s in repo.get_latest_snapshots_per_window()}
+        for acc in repo.list_accounts():
+            has_real = any(aid == acc.id for aid, _ in existing_windows)
+            if has_real:
+                continue
+            events = repo.get_usage_events(account_id=acc.id)
+            if not events:
+                continue
+            total_tokens = sum(e.tokens for e in events)
+            snap = repo.add_quota_snapshot_if_changed(
+                account=acc,
+                quota_type="token_consumption",
+                used_percent=None,
+                remaining_percent=None,
+                used_amount=float(total_tokens),
+                limit_amount=None,
+                reset_at=None,
+                captured_at=now_utc,
+                data_source="usage_events_aggregate",
+                data_quality="token_estimate",
+            )
+            if snap is not None:
+                saved_snapshots += 1
+
         session.commit()
 
     logger.info(
